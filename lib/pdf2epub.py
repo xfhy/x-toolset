@@ -930,7 +930,8 @@ def write_epub(out_path, meta, chapters, pages, src_dir, images=None):
         nav.append(f'<li><a href="{cover_page}">封面</a></li>')
     nav.append('<li><a href="toc.xhtml">目录</a></li>')
     for ch in chapters:
-        nav.append(f'<li><a href="{ch["id"]}.xhtml">{esc(ch["title"])}</a></li>')
+        label = f'〔{ch["section"]}〕{ch["title"]}' if ch.get("section") else ch["title"]
+        nav.append(f'<li><a href="{ch["id"]}.xhtml">{esc(label)}</a></li>')
     nav.append("</ol></nav>")
     landmarks = []
     if cover_page:
@@ -957,7 +958,8 @@ def write_epub(out_path, meta, chapters, pages, src_dir, images=None):
         ncx.append(np_("封面", cover_page))
     ncx.append(np_("目录", "toc.xhtml"))
     for ch in chapters:
-        ncx.append(np_(ch["title"], f'{ch["id"]}.xhtml'))
+        label = f'〔{ch["section"]}〕{ch["title"]}' if ch.get("section") else ch["title"]
+        ncx.append(np_(label, f'{ch["id"]}.xhtml'))
     ncx.append("</navMap></ncx>")
     w("OEBPS/toc.ncx", "\n".join(ncx))
 
