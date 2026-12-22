@@ -1,3 +1,5 @@
 .DS_Store
 *.md
 *.opml
+__pycache__/
+*.pyc
