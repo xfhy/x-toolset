@@ -67,7 +67,7 @@ python pdf2epub.py 某书.pdf --no-scans --no-figures
 工作流程:
 
 1. 逐页 OCR，结果缓存在 `~/.pdf2epub_cache/<PDF文件名>/pNNN.json`，中断后重跑会接着上次进度
-2. 识别页面类型：封面、目录、广告/漫画页（只保留影印）、文章起始页（含竖排大标题）、笑话/幽默栏目页、续页
+2. 识别页面类型：封面、目录、整页广告/彩铃/漫画页（只保留影印）、文章起始页（含竖排大标题）、笑话/幽默栏目页、续页
 3. 检测插图：把 OCR 文字框从页面墨迹中涂掉，剩余墨迹的连通块即插图区域，从原图高清裁切（保留彩色）
 4. 组装章节：合并跨页段落、清理首字下沉、识别小标题和作者署名、处理双栏/居中标题栏目
 5. 生成 EPUB 3（含 NCX、封面、带链接目录、每章链接到原刊影印），兼容 Kindle「发送到 Kindle」和 Calibre
@@ -85,6 +85,7 @@ python pdf2epub.py 某书.pdf --no-scans --no-figures
     "40": {"right_crop_bottom": 1280},
     "27": {"crop_bottom": 1345},
     "20": {"drop_text": ["百姓话题"]},
+    "90": {"drop_rect": [[780, 1580, 1460, 1810]]},
     "13": {"no_figures": true}
   },
   "chapters": [
@@ -95,7 +96,7 @@ python pdf2epub.py 某书.pdf --no-scans --no-figures
 ```
 
 - `skip_pages`：这些页不进入正文（只保留影印）
-- `page_cfg`：按页裁剪/过滤，`crop_top` 只保留 y>= 指定值的内容，`crop_bottom` 去掉 y>= 指定值的内容，`right_crop_bottom` 去掉右栏 y>= 指定值的广告框，`drop_text` 丢弃包含指定文字的行，`no_figures` 该页不提取插图（像素坐标以 OCR 渲染图 1475x1930 为基准）
+- `page_cfg`：按页裁剪/过滤，`crop_top` 只保留 y>= 指定值的内容，`crop_bottom` 去掉 y>= 指定值的内容，`right_crop_bottom` 去掉右栏 y>= 指定值的广告框，`drop_text` 丢弃包含指定文字的行，`drop_rect` 丢弃矩形 `[x0, y0, x1, y1]` 内的文字（页内小广告、启事），`no_figures` 该页不提取插图（像素坐标以 OCR 渲染图 1475x1930 为基准）
 - `chapters`：手工指定章节，不给则自动识别；`mode` 取值为 `story`（故事正文，默认）、`jokes`（笑话栏目，左栏读完读右栏）、`jokes_center`（跨栏居中标题的栏目，如快乐辞典）
 - `fixes`：全文替换，用于修正 OCR 常见错字
 

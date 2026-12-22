@@ -28,6 +28,7 @@ pdf2epub.py —— 把扫描版 PDF（杂志/故事集）OCR 重排成适合 Kin
       "40": {"right_crop_bottom": 1280},      # 去掉右栏 y>=1280 的广告框
       "27": {"crop_bottom": 1345},            # 去掉 y>=1345 的内容
       "20": {"drop_text": ["百姓话题"]},      # 丢弃指定文字的行
+      "90": {"drop_rect": [[780, 1580, 1460, 1810]]},  # 丢弃矩形区域内的文字（页内小广告/启事）
       "13": {"no_figures": true}              # 这一页不提取插图
   },
   "chapters": [                               # 手工指定章节（不给则自动识别）
@@ -222,6 +223,13 @@ def detect_figures(gray, items, W, H):
     for f in figs:
         fx0, fy0, fx1, fy1 = f
         fa = max(1, (fx1 - fx0) * (fy1 - fy0))
+        # 插图框内含有广告文字，或是小面积的大字标题横幅（如“3分钟典藏故事”题图框），不算插图
+        inside = [it for it in items if fx0 - 4 <= it["cx"] <= fx1 + 4 and fy0 - 4 <= it["cy"] <= fy1 + 4]
+        if inside:
+            itxt = "".join(it["text"] for it in inside).strip()
+            if len(itxt) >= 3 and (AD_KW_RE.search(itxt) or
+                                   (fa < 0.085 * W * H and max(it["h"] for it in inside) >= 1.45 * med_h)):
+                continue
         skip = False
         for it in items:
             if it["h"] >= 2.2 * med_h:
@@ -356,8 +364,9 @@ def analyze_page(p, items, w, h):
     all_text = "".join(i["text"] for i in items)
     endnum = sum(1 for i in items if re.search(r"\d{1,3}$", i["text"].strip()) and len(i["text"].strip()) > 3)
     adhits = len(set(AD_KW_RE.findall(all_text)))
-    # 1) 目录页
-    if endnum >= 10 and len(items) >= 60 and TOC_KW_RE.search(all_text):
+    # 1) 目录页（广告页也常有一堆以数字结尾的行，需同时命中多个目录特征词）
+    toc_hits = len(TOC_KW_RE.findall(all_text))
+    if endnum >= 10 and len(items) >= 60 and (toc_hits >= 2 or re.search(r"目录|总第", all_text)):
         info["kind"] = "toc"
         return info
     # 2) 广告/彩铃/游戏等密集小字页
@@ -370,6 +379,10 @@ def analyze_page(p, items, w, h):
         info["kind"] = "graphic"
         return info
     if label and AD_LABEL_RE.search(label):
+        info["kind"] = "graphic"
+        return info
+    # 整页广告：没有栏目标志，却密集出现多个广告关键词（加盟/诚邀/有限公司/邮编/邮购……）
+    if not label and adhits >= 3:
         info["kind"] = "graphic"
         return info
     # 4) 中等标题（笑话/小栏目题）
@@ -450,6 +463,9 @@ def load_items(rec, cfg, fixes):
         items = [i for i in items if i["y0"] < cfg["crop_bottom"]]
     if cfg.get("right_crop_bottom"):
         items = [i for i in items if not (i["cx"] >= rec["w"] / 2 and i["y0"] >= cfg["right_crop_bottom"])]
+    for rect in (cfg.get("drop_rect") or []):
+        rx0, ry0, rx1, ry1 = rect
+        items = [i for i in items if not (rx0 <= i["cx"] <= rx1 and ry0 <= i["cy"] <= ry1)]
     drops = list(cfg.get("drop_text", []))
     items = [i for i in items if i["text"].strip() not in drops]
     return items
@@ -555,16 +571,34 @@ def flow_column(lines, med_h, break_on_sentence_end=False, col=None):
     return blocks
 
 
-def build_story_page(items, w, h, section_names, figs=None, page=0):
+def build_story_page(items, w, h, section_names, figs=None, page=0, title="", author=""):
     if not items:
         return [], True
     med_h = body_median(items)
     raw_items = items
     items, vert = preprocess(items, med_h, section_names)
+
+    def _nm(t):
+        return re.sub(r"\s+", "", t or "").lstrip("□■口").strip()
+
+    names = {_nm(title), _nm(author)} - {""}
+    if names:
+        # 章节标题/作者已由章节元数据提供，正文里不再重复（如标题排在页面中部时作者行会落到正文区）
+        items = [i for i in items if _nm(i["text"]) not in names]
     has_big_title = any(i["h"] >= 2.4 * med_h and i["w"] >= 150 for i in raw_items) or bool(vert)
     body_items = [i for i in items if i["h"] < 1.3 * med_h and i["w"] >= 180 and i["score"] >= 0.8
-                  and not re.match(r"^[□■口]", i["text"].strip())
-                  and (not has_big_title or i["y0"] > 0.3 * h)]
+                  and not re.match(r"^[□■口]", i["text"].strip())]
+    if has_big_title:
+        # 标题通常在页面上部，标题上方的少量文字多是导读语/栏目口号，不算正文；
+        # 但有时标题排在栏中（如“幽默世界”短篇），该侧栏顶部仍有连续多行正文，需要保留。
+        top_cut = 0.3 * h
+        side_cnt = {0: 0, 1: 0}
+        for i in body_items:
+            if i["y0"] <= top_cut:
+                side_cnt[1 if i["cx"] >= w / 2 else 0] += 1
+        keep_sides = {sd for sd, n in side_cnt.items() if n >= 3}
+        body_items = [i for i in body_items
+                      if i["y0"] > top_cut or (1 if i["cx"] >= w / 2 else 0) in keep_sides]
     if not body_items:
         body_items = [i for i in items if i["h"] < 70]
     body_start = min(i["y0"] for i in body_items)
@@ -743,7 +777,8 @@ def build_chapters(pages, analysis, recs, page_cfg, fixes, skip_pages, manual_ch
             items = load_items(rec, pc, fixes)
             figs = [] if (no_figures or pc.get("no_figures")) else (figs_by_page or {}).get(p, [])
             if mode == "story":
-                b, cont = build_story_page(items, rec["w"], rec["h"], {ch["section"]} if ch["section"] else set(), figs, p)
+                b, cont = build_story_page(items, rec["w"], rec["h"], {ch["section"]} if ch["section"] else set(), figs, p,
+                                           ch.get("title", ""), ch.get("author", ""))
                 if blocks and b:
                     j = 0
                     while j < len(b) and b[j]["kind"] == "figure":
