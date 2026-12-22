@@ -24,7 +24,7 @@
 
 ### 扫描版 PDF 转重排 EPUB（适配 Kindle）
 
-扫描版 PDF 没有文字层，直接转成图片版 EPUB 在 Kindle 上依然看不清。本脚本逐页 OCR 后重新排版：文字按设备分辨率重新渲染，可调字号、换字体、搜索、查词典；自动识别封面、目录、广告页、文章起始页与栏目页并分章；自动提取文章插图、题图、四格漫画按阅读顺序插回正文；每章末尾附原刊影印链接。
+扫描版 PDF 没有文字层，直接转成图片版 EPUB 在 Kindle 上依然看不清。本脚本逐页 OCR 后重新排版：文字按设备分辨率重新渲染，可调字号、换字体、搜索、查词典；自动识别封面、目录、广告页、文章起始页与栏目页并分章；自动提取文章插图、题图、四格漫画按阅读顺序插回正文。
 
 [pdf2epub 源码](/lib/pdf2epub.py) ｜ [示例配置](/lib/pdf2epub.config.example.json)
 
@@ -43,8 +43,8 @@ python pdf2epub.py "D:/杂志" --recursive --skip-existing
 # 先试跑前 50 页
 python pdf2epub.py 某书.pdf --end 50
 
-# 不要原刊影印附录 / 不要插图
-python pdf2epub.py 某书.pdf --no-scans --no-figures
+# 不要插图
+python pdf2epub.py 某书.pdf --no-figures
 ```
 
 首次运行会自动 `pip install` 缺失的依赖（pymupdf、pillow、rapidocr、onnxruntime、numpy、opencv-python-headless），无需手动安装。
@@ -57,7 +57,6 @@ python pdf2epub.py 某书.pdf --no-scans --no-figures
 | `--start` / `--end` | 起止页（1 起，含结束页；默认全部） |
 | `--dpi` | OCR 渲染分辨率，默认 144 |
 | `--title` / `--author` | 书名 / 作者（默认取 PDF 文件名） |
-| `--no-scans` | 不生成原刊影印附录（体积小） |
 | `--no-figures` | 不提取/插入文章插图 |
 | `--force-ocr` | 忽略缓存，全部重新 OCR |
 | `--recursive` | 文件夹模式下递归处理子文件夹 |
@@ -67,10 +66,10 @@ python pdf2epub.py 某书.pdf --no-scans --no-figures
 工作流程:
 
 1. 逐页 OCR，结果缓存在 `~/.pdf2epub_cache/<PDF文件名>/pNNN.json`，中断后重跑会接着上次进度
-2. 识别页面类型：封面、目录、整页广告/彩铃/漫画页（只保留影印）、文章起始页（含竖排大标题）、笑话/幽默栏目页、续页
+2. 识别页面类型：封面、目录、整页广告/彩铃/漫画页（跳过）、文章起始页（含竖排大标题）、笑话/幽默栏目页、续页
 3. 检测插图：把 OCR 文字框从页面墨迹中涂掉，剩余墨迹的连通块即插图区域，从原图高清裁切（保留彩色）
 4. 组装章节：合并跨页段落、清理首字下沉、识别小标题和作者署名、处理双栏/居中标题栏目
-5. 生成 EPUB 3（含 NCX、封面、带链接目录、每章链接到原刊影印），兼容 Kindle「发送到 Kindle」和 Calibre
+5. 生成 EPUB 3（含 NCX、封面、带链接目录），兼容 Kindle「发送到 Kindle」和 Calibre
 
 可选配置（JSON）：把配置文件命名为 `<PDF文件名>.config.json` 放在 PDF 旁边会自动加载，也可用 `--config` 指定。示例见 [lib/pdf2epub.config.example.json](/lib/pdf2epub.config.example.json)。
 
@@ -95,7 +94,7 @@ python pdf2epub.py 某书.pdf --no-scans --no-figures
 }
 ```
 
-- `skip_pages`：这些页不进入正文（只保留影印）
+- `skip_pages`：这些页不进入正文
 - `page_cfg`：按页裁剪/过滤，`crop_top` 只保留 y>= 指定值的内容，`crop_bottom` 去掉 y>= 指定值的内容，`right_crop_bottom` 去掉右栏 y>= 指定值的广告框，`drop_text` 丢弃包含指定文字的行，`drop_rect` 丢弃矩形 `[x0, y0, x1, y1]` 内的文字（页内小广告、启事），`no_figures` 该页不提取插图（像素坐标以 OCR 渲染图 1475x1930 为基准）
 - `chapters`：手工指定章节，不给则自动识别；`mode` 取值为 `story`（故事正文，默认）、`jokes`（笑话栏目，左栏读完读右栏）、`jokes_center`（跨栏居中标题的栏目，如快乐辞典）
 - `fixes`：全文替换，用于修正 OCR 常见错字

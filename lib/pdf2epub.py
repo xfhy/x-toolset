@@ -6,7 +6,6 @@ pdf2epub.py —— 把扫描版 PDF（杂志/故事集）OCR 重排成适合 Kin
     本脚本逐页 OCR 后重新排版，文字按设备分辨率渲染，可调字号、搜索、查词典
   * 自动识别封面、目录、广告/漫画页、文章起始页（含竖排大标题）、笑话栏目页，自动分章
   * 自动检测文章插图/题图/四格漫画，从原图高清裁切后按阅读顺序插回正文
-  * 每章末尾附原刊影印链接（可选关闭）
   * OCR 结果按 PDF 缓存在 ~/.pdf2epub_cache/<PDF文件名>/，支持断点续跑
   * 支持文件夹批量转换
 
@@ -16,12 +15,12 @@ pdf2epub.py —— 把扫描版 PDF（杂志/故事集）OCR 重排成适合 Kin
     python pdf2epub.py "D:/杂志" --recursive --skip-existing
     python pdf2epub.py 某书.pdf -o 输出.epub --end 50          # 只处理前 50 页（先试跑）
     python pdf2epub.py 某书.pdf --config 某书.json             # 手工指定章节/裁剪（可选）
-    python pdf2epub.py 某书.pdf --no-scans --no-figures       # 不要影印附录 / 不要插图
+    python pdf2epub.py 某书.pdf --no-figures                   # 不要插图
 
 可选配置文件（JSON，UTF-8；也可命名为 <PDF文件名>.config.json 放在 PDF 旁边自动加载）：
 {
   "title": "书名", "author": "作者",
-  "skip_pages": [2, 3, 12],                  # 这些页不进入正文（只保留影印）
+  "skip_pages": [2, 3, 12],                  # 这些页不进入正文
   "no_figures": false,                        # true 则整本不提取插图
   "page_cfg": {
       "15": {"crop_top": 950},                # 只保留 y>=950 的内容（像素坐标按 OCR 渲染图 1475x1930）
@@ -827,11 +826,6 @@ p.kicker { text-indent: 0; text-align: center; font-size: 0.82em; letter-spacing
 p.byline { text-indent: 0; text-align: center; font-size: 0.95em; margin: 0.1em 0 1.4em 0; color: #444; }
 h2.subhead { font-size: 1.08em; text-align: center; margin: 1.3em 0 0.6em 0; font-weight: bold; line-height: 1.4; }
 p.attr { text-indent: 0; text-align: right; margin: 0.2em 0 0.8em 0; font-size: 0.92em; color: #444; }
-p.scanlink { text-indent: 0; text-align: center; font-size: 0.85em; margin: 2em 0 1em 0; }
-p.scanlink a { color: #555; text-decoration: none; }
-div.scan-page { text-align: center; margin: 0 0 1.2em 0; page-break-after: always; }
-div.scan-page img { max-width: 100%; height: auto; }
-p.scan-cap { text-indent: 0; text-align: center; font-size: 0.8em; color: #777; margin: 0.2em 0 0.3em 0; }
 div.cover { text-align: center; margin: 0; padding: 0; }
 div.cover img { max-width: 100%; height: auto; }
 ul.toc-list { list-style: none; margin: 0; padding: 0; }
@@ -839,8 +833,6 @@ ul.toc-list li { margin: 0.55em 0; text-indent: 0; }
 ul.toc-list li a { text-decoration: none; }
 span.toc-sec { color: #777; font-size: 0.85em; margin-right: 0.4em; }
 span.toc-author { color: #666; font-size: 0.85em; margin-left: 0.4em; }
-div.toc-scan { text-align: center; margin-top: 1.6em; }
-div.toc-scan img { max-width: 100%; height: auto; }
 p.note { text-indent: 0; font-size: 0.88em; color: #555; margin: 0.5em 0; }
 div.figure { text-align: center; margin: 0.9em 0 0.9em 0; text-indent: 0; page-break-inside: avoid; }
 div.figure img { max-width: 100%; height: auto; }
@@ -862,7 +854,7 @@ def esc(s):
     return html.escape(s, quote=False)
 
 
-def write_epub(out_path, meta, chapters, pages, src_dir, scans=True, images=None):
+def write_epub(out_path, meta, chapters, pages, src_dir, images=None):
     out_dir = os.path.join(src_dir, "epub_src")
     if os.path.exists(out_dir):
         shutil.rmtree(out_dir)
@@ -903,26 +895,10 @@ def write_epub(out_path, meta, chapters, pages, src_dir, scans=True, images=None
         sec = f'<span class="toc-sec">〔{esc(ch["section"])}〕</span>' if ch.get("section") else ""
         auth = f'<span class="toc-author">{esc(ch["author"])}</span>' if ch.get("author") else ""
         toc.append(f'<li>{sec}<a href="{ch["id"]}.xhtml">{esc(ch["title"])}</a>{auth}</li>')
-    if scans:
-        toc.append(f'<li><a href="scans_01.xhtml">原刊影印（第 {pages[0]}–{pages[-1]} 页）</a></li>')
     toc.append("</ul>")
-    toc.append('<p class="note">说明：本书正文由原 PDF 经文字识别（OCR）后重新排版，可在 Kindle 上调整字号、字体、行距，支持搜索与查词典；受扫描精度所限，个别字词、标点及标题字形可能与原刊略有出入，插图与漫画未重绘。每章末尾附原刊影印链接，可对照原页。</p>')
+    toc.append('<p class="note">说明：本书正文由原 PDF 经文字识别（OCR）后重新排版，可在 Kindle 上调整字号、字体、行距，支持搜索与查词典；受扫描精度所限，个别字词、标点及标题字形可能与原刊略有出入，插图与漫画未重绘。</p>')
     toc.append("</body>\n</html>\n")
     w("OEBPS/toc.xhtml", "\n".join(toc))
-
-    scan_files = []
-    if scans:
-        for s in range(0, len(pages), 10):
-            chunk = pages[s:s + 10]
-            idx = s // 10 + 1
-            fname = f"scans_{idx:02d}.xhtml"
-            scan_files.append(fname)
-            body = [XHTML_HEAD.format(title="原刊影印"), '<h1 class="chapter-title">原刊影印</h1>',
-                    f'<p class="kicker">第 {chunk[0]}–{chunk[-1]} 页</p>']
-            for p in chunk:
-                body.append(f'<div class="scan-page" id="p{p:03d}"><p class="scan-cap">第 {p} 页</p><img src="images/p{p:03d}.jpg" alt="原刊第{p}页"/></div>')
-            body.append("</body>\n</html>\n")
-            w("OEBPS/" + fname, "\n".join(body))
 
     # 章节文件
     for ch in chapters:
@@ -945,10 +921,6 @@ def write_epub(out_path, meta, chapters, pages, src_dir, scans=True, images=None
                 out.append(f'<div class="figure"><img src="images/{b["img"]}" alt="插图"/></div>')
             else:
                 out.append(f"<p>{t}</p>")
-        if scans:
-            p0 = ch["pages"][0]
-            f = f"scans_{(pages.index(p0)) // 10 + 1:02d}.xhtml"
-            out.append(f'<p class="scanlink"><a href="{f}#p{p0:03d}">☞ 对照原刊影印（第 {ch["pages"][0]}–{ch["pages"][-1]} 页）</a></p>')
         out.append("</section>\n</body>\n</html>\n")
         w(f'OEBPS/{ch["id"]}.xhtml', "\n".join(out))
 
@@ -959,8 +931,6 @@ def write_epub(out_path, meta, chapters, pages, src_dir, scans=True, images=None
     nav.append('<li><a href="toc.xhtml">目录</a></li>')
     for ch in chapters:
         nav.append(f'<li><a href="{ch["id"]}.xhtml">{esc(ch["title"])}</a></li>')
-    if scans:
-        nav.append(f'<li><a href="scans_01.xhtml">原刊影印（第 {pages[0]}–{pages[-1]} 页）</a></li>')
     nav.append("</ol></nav>")
     landmarks = []
     if cover_page:
@@ -988,8 +958,6 @@ def write_epub(out_path, meta, chapters, pages, src_dir, scans=True, images=None
     ncx.append(np_("目录", "toc.xhtml"))
     for ch in chapters:
         ncx.append(np_(ch["title"], f'{ch["id"]}.xhtml'))
-    if scans:
-        ncx.append(np_(f"原刊影印（第 {pages[0]}–{pages[-1]} 页）", "scans_01.xhtml"))
     ncx.append("</navMap></ncx>")
     w("OEBPS/toc.ncx", "\n".join(ncx))
 
@@ -1005,9 +973,6 @@ def write_epub(out_path, meta, chapters, pages, src_dir, scans=True, images=None
     for ch in chapters:
         manifest.append(f'<item id="{ch["id"]}" href="{ch["id"]}.xhtml" media-type="application/xhtml+xml"/>')
         spine.append(f'<itemref idref="{ch["id"]}"/>')
-    for i, fname in enumerate(scan_files, 1):
-        manifest.append(f'<item id="scans{i}" href="{fname}" media-type="application/xhtml+xml"/>')
-        spine.append(f'<itemref idref="scans{i}"/>')
     cover_name = f"p{first_page:03d}.jpg"
     if has_cover:
         manifest.append(f'<item id="cover-image" href="images/{cover_name}" media-type="image/jpeg" properties="cover-image"/>')
@@ -1157,7 +1122,7 @@ def process_pdf(pdf_path, args, out_path, cfg_override=None, pymupdf=None):
                 extra += f" ／ {a['author']}"
             print(f"  p{p:3d}  {a['kind']:<12} {a.get('section', ''):<8} {extra}")
         elif a["kind"] == "graphic":
-            print(f"  p{p:3d}  graphic（广告/漫画/无正文，仅影印）")
+            print(f"  p{p:3d}  graphic（广告/漫画/无正文，跳过）")
 
     # 3) 插图检测（版面分析）
     figs_by_page = {}
@@ -1193,28 +1158,28 @@ def process_pdf(pdf_path, args, out_path, cfg_override=None, pymupdf=None):
         figtxt = f"，插图 {n_fig} 幅" if n_fig else ""
         print(f"  {ch['id']}  {ch['title']}（{ch.get('section', '')}，{ch.get('author', '')}）  第 {ch['pages'][0]}–{ch['pages'][-1]} 页  {n_char} 字{figtxt}")
 
-    # 5) 导出页面图片与插图裁切
+    # 5) 导出封面图与插图裁切（不再导出逐页原刊影印图）
     import io
     from PIL import Image
     images = {}
-    for p in pages:
-        page = doc[p - 1]
+    cover_p = pages[0]
+    page = doc[cover_p - 1]
+    img = None
+    try:
+        if page.get_images(full=True):
+            xref = page.get_images(full=True)[0][0]
+            d = doc.extract_image(xref)
+            data = d["image"]
+            if d["ext"] in ("jpg", "jpeg", "png"):
+                img = data
+            else:
+                im = Image.open(io.BytesIO(data)).convert("RGB")
+                buf = io.BytesIO(); im.save(buf, "JPEG", quality=88); img = buf.getvalue()
+    except Exception:
         img = None
-        try:
-            if page.get_images(full=True):
-                xref = page.get_images(full=True)[0][0]
-                d = doc.extract_image(xref)
-                data = d["image"]
-                if d["ext"] in ("jpg", "jpeg", "png"):
-                    img = data
-                else:
-                    im = Image.open(io.BytesIO(data)).convert("RGB")
-                    buf = io.BytesIO(); im.save(buf, "JPEG", quality=88); img = buf.getvalue()
-        except Exception:
-            img = None
-        if img is None:
-            img = page.get_pixmap(dpi=110).tobytes("jpg")
-        images[f"p{p:03d}.jpg"] = img
+    if img is None:
+        img = page.get_pixmap(dpi=110).tobytes("jpg")
+    images[f"p{cover_p:03d}.jpg"] = img
 
     used_pages = set()
     used_figs = set()
@@ -1258,7 +1223,7 @@ def process_pdf(pdf_path, args, out_path, cfg_override=None, pymupdf=None):
     meta = dict(title=title, author=author, source=os.path.basename(pdf_path), date=str(cfg.get("date", "")), uuid="")
     src_tmp = os.path.join(cdir, "_build")
     os.makedirs(src_tmp, exist_ok=True)
-    write_epub(out_path, meta, chapters, pages, src_tmp, scans=not args.no_scans, images=images)
+    write_epub(out_path, meta, chapters, pages, src_tmp, images=images)
     shutil.rmtree(src_tmp, ignore_errors=True)
     print(f"完成：{out_path}（{os.path.getsize(out_path) / 1048576:.2f} MB，插图 {total_figs} 幅）")
     return out_path, chapters, total_figs
@@ -1275,7 +1240,7 @@ def main():
     ap.add_argument("--dpi", type=int, default=144, help="OCR 渲染分辨率（默认 144）")
     ap.add_argument("--title", default="", help="书名（默认取 PDF 文件名）")
     ap.add_argument("--author", default="", help="作者/编者")
-    ap.add_argument("--no-scans", action="store_true", help="不生成原刊影印附录（体积小）")
+    ap.add_argument("--no-scans", action="store_true", help=argparse.SUPPRESS)  # 兼容旧命令，已无影印模块
     ap.add_argument("--no-figures", action="store_true", help="不提取/插入文章插图")
     ap.add_argument("--force-ocr", action="store_true", help="忽略文字层与 OCR 缓存，全部重新识别")
     ap.add_argument("--recursive", action="store_true", help="文件夹模式下递归处理子文件夹")
